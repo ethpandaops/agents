@@ -133,7 +133,8 @@ does nothing under a plain `mc run`.
 
 | Mode | Trigger | Agent | Context file | What the pipeline posts |
 |---|---|---|---|---|
-| `review` | PR opened / pushed; or the `redpanda-review` label | `reviewer` | `pr-context.md` | the review, threads, approval (see below) |
+| `review` | PR opened / pushed; or the `redpanda-review` label | `reviewer` | `pr-context.md` | the review (`findings` + optional non-blocking `design_notes`), threads, approval (see below) |
+| `design` | a PR conversation comment starting `redpanda design` / `arch` / `architecture` (optional focus text; works on draft PRs too) | `architect` | `design-context.md` | a standalone architecture & trade-offs comment |
 | `question` | a PR conversation comment starting `redpanda …` | `responder` | `question-context.md` | a reply comment |
 | `thread` | a reply in an inline review thread — ours, or any thread when it starts `redpanda …` | `responder` | `thread-context.md` | a thread reply, saying whether a later change addressed our finding; never a resolve (see below) |
 | `ci` | a PR's workflow run failed | `ci-doctor` | `ci-context.md` | one CI comment per PR, edited in place; collapsed once the PR's head has no failed run |
@@ -157,19 +158,21 @@ Every context may carry two sections the prompts are written against:
   task or the output. The PR's own copies stay renamed `*.from-pr`.
 
 **The structure is enforced after the agent, not trusted from it.** Once pi
-exits cleanly, `finalize-structured.js` (bruno `events-ingress`) replays the
-session to `starflinger-openai` with one more user turn and a strict JSON
-schema, which the engine enforces: `{summary, findings[]}` for review,
-`{reply}` for thread, `{summary, failures[]}` for ci. A thread `reply` that is
-empty or the `NO_REPLY_NEEDED` sentinel is not posted: the pipeline reacts ❤️
-instead (result `acked`). That step may add
-nothing the session did not establish, and keeps each finding's `title` and
-`inline` as the agent's block set them. The reviewer's closing `json` block
-stays in the prompt as the draft, and as the fallback: if pi failed, or
-finalizing fails within what is left of the run's 15-minute budget, review mode
-parses the last `json` block as before (`findings_source: text` in the outcome),
-while thread and ci runs fail. The schemas live in that script, so **changing a
-field means changing the prompt and the script together**, then moving the pin.
+exits cleanly, `ethpandaops/redpandabot` (`packages/reviewer/src/finalize.ts` +
+`packages/core/src/schemas.ts`) replays the session with one more user turn and
+a strict JSON schema, which the engine enforces: `{summary, findings[],
+design_notes[]}` for review (`design_notes` is capped at 2 and never blocks
+approval or 👍), `{reply}` for thread, `{summary, failures[]}` for ci. A thread
+`reply` that is empty or the `NO_REPLY_NEEDED` sentinel is not posted: the
+pipeline reacts ❤️ instead (result `acked`). That step may add nothing the
+session did not establish, and keeps each finding's `title` and `inline` as the
+agent's block set them. The reviewer's closing `json` block stays in the prompt
+as the draft, and as the fallback: if pi failed, or finalizing fails within
+what is left of the run's 15-minute budget, review mode parses the last `json`
+block as before (`findings_source: text` in the outcome), while thread and ci
+runs fail. The schemas live in `ethpandaops/redpandabot`, so **changing a field
+means changing the prompt and the pipeline schema together**, then moving the
+pin (`AGENTS_REF`).
 
 What a finding may cause is decided by code, not by that step alone:
 
