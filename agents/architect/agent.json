@@ -1,0 +1,25 @@
+{
+  "name": "architect",
+  "description": "On-demand architectural & design reviewer for pull requests (including drafts) — challenges one-way-door decisions, boundaries, and trade-offs grounded in the checked-out codebase.",
+  "model": "starflinger-anthropic",
+  "provider": "local-llm",
+  "thinking": "high",
+  "reasoning": true,
+  "prompt": "./prompt.md",
+  "base_url": "https://ai.starflinger.eu",
+  "api": "anthropic-messages",
+  "api_key_env": "LITELLM_API_KEY",
+  "context_window": 196608,
+  "max_tokens": 64000,
+  "capabilities": {
+    "skills": [],
+    "commands": [],
+    "extensions": [],
+    "toolset": "reviewer"
+  },
+  "env": {
+    "required": ["LITELLM_API_KEY"],
+    "optional": []
+  },
+  "runtime": "pi"
+}

@@ -6,7 +6,8 @@ Currently shipped:
 
 | Agent | What it does |
 |---|---|
-| [`reviewer`](agents/reviewer/) | Posts one high-signal code-review comment per pull request on `ethpandaops/*`. |
+| [`reviewer`](agents/reviewer/) | Posts one high-signal code-review comment per pull request on `ethpandaops/*` (issues + optional non-blocking architectural trade-offs). |
+| [`architect`](agents/architect/) | On-demand architectural & design critique (`@redpandabot design` / `arch`), including on draft PRs. |
 | [`responder`](agents/responder/) | Answers when summoned (`redpanda …`) in a PR conversation, an inline review thread, or an issue. |
 | [`ci-doctor`](agents/ci-doctor/) | Diagnoses a PR's failed CI jobs from their logs and the code: cause, category, minimal fix. |
 
