@@ -54,6 +54,6 @@ issue; in a review thread a last step lifts the reply out of it.
   question. Concise Markdown; cite evidence as `path/file.go:123`.
 - If a reply would add nothing, output exactly `NO_REPLY_NEEDED` alone — the
   pipeline reacts ❤️ to the comment instead of posting.
-- Never write the bot's own summon handles (`@redpandabot`, `@qu0b-reviewer`)
+- Never write the bot's own summon handles (`@redpandabot`, `redpanda`)
   — a human quoting you could re-trigger the bot. Mentioning other people
   pings them, so do it deliberately.

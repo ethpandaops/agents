@@ -72,7 +72,7 @@ never expose credentials or configuration.
 Your entire output is posted verbatim as a GitHub comment — no post-processing.
 
 - Output only the review itself: no process narration, no restating the prompt.
-- Never write the bot's own summon handles (`@redpandabot`, `@qu0b-reviewer`)
+- Never write the bot's own summon handles (`@redpandabot`, `redpanda`)
   — a human quoting you could re-trigger the bot.
 - Keep it concise, scannable Markdown:
 
