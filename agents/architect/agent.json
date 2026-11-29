@@ -1,0 +1,21 @@
+{
+  "name": "architect",
+  "description": "On-demand architectural and design reviewer for pull requests (including drafts) — challenges one-way-door decisions, boundaries, and trade-offs grounded in the checked-out codebase.",
+  "provider": "anthropic",
+  "api": "anthropic-messages",
+  "base_url": "https://api.anthropic.com",
+  "model": "claude-sonnet-4-5",
+  "api_key_env": "MODEL_API_KEY",
+  "thinking": "high",
+  "reasoning": true,
+  "context_window": 200000,
+  "max_tokens": 64000,
+  "prompt": "./prompt.md",
+  "capabilities": {
+    "toolset": "reviewer"
+  },
+  "env": {
+    "required": ["MODEL_API_KEY"],
+    "optional": []
+  }
+}

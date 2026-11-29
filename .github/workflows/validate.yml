@@ -1,9 +1,8 @@
 name: validate
 
-# The live reviewer fetches this repo at a pinned commit (AGENTS_REF in bruno's
-# events-ingress) and parses the agent package with jq. There is no build
-# artifact, so what gets pinned is exactly what runs. This workflow is the gate:
-# every PR and every push to main must pass validation before a commit is
+# ethpandaops/redpandabot fetches this repo at a pinned commit (AGENTS_REF) on
+# every run. There is no build artifact, so what gets pinned is exactly what
+# runs. This workflow gates every PR and push to main before a commit is
 # eligible to be pinned.
 
 on:

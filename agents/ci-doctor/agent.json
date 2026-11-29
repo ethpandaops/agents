@@ -1,0 +1,21 @@
+{
+  "name": "ci-doctor",
+  "description": "Diagnoses failed CI jobs on a pull request from their log tails and the checked-out code — cause, category, and minimal fix, upserted as one comment per PR.",
+  "provider": "anthropic",
+  "api": "anthropic-messages",
+  "base_url": "https://api.anthropic.com",
+  "model": "claude-sonnet-4-5",
+  "api_key_env": "MODEL_API_KEY",
+  "thinking": "high",
+  "reasoning": true,
+  "context_window": 200000,
+  "max_tokens": 64000,
+  "prompt": "./prompt.md",
+  "capabilities": {
+    "toolset": "reviewer"
+  },
+  "env": {
+    "required": ["MODEL_API_KEY"],
+    "optional": []
+  }
+}

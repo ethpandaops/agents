@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# validate.sh — gate the agent package before it reaches the live reviewer.
+# validate.sh — gate the agent package before it is pinned in ethpandaops/redpandabot.
 #
-# The events-ingress container fetches this repo at a pinned commit (AGENTS_REF)
-# on every review and parses the package with `jq` (no mc binary). This script
-# validates the exact contract the container relies on, so a malformed agent
-# fails here, before anyone pins it. Pure bash + jq; no Zig/mc toolchain needed.
+# The redpandabot reviewer container fetches this repo at a pinned commit
+# (AGENTS_REF) on every run and loads `agents/<role>/{agent.json,prompt.md}`
+# plus `toolsets.json`. This script validates the exact contract the runtime
+# expects, using only bash + jq.
 #
 # Exit 0 = package is consumable; exit 1 = at least one error (all reported).
 
@@ -13,9 +13,10 @@ set -uo pipefail
 
 cd "$(dirname "$0")/.."
 
-# pi's accepted thinking levels (pi --help: off, minimal, low, medium, high, xhigh).
-# This is the check that catches mistakes like thinking: "max".
+# Accepted thinking levels, APIs, and API key env vars (mirrors redpandabot config.ts).
 ALLOWED_THINKING=("off" "minimal" "low" "medium" "high" "xhigh")
+ALLOWED_APIS=("anthropic-messages" "openai-completions")
+ALLOWED_API_KEY_ENVS=("MODEL_API_KEY" "LITELLM_API_KEY" "FINALIZE_API_KEY")
 
 errors=0
 err() { echo "  ✗ $*"; errors=$((errors + 1)); }
@@ -45,7 +46,7 @@ for ts in "${TOOLSETS[@]}"; do
   done < <(jq -r --arg t "$ts" '.toolsets[$t].includes // [] | .[]' toolsets.json)
 done
 
-# Resolve a toolset to a flat tool CSV (same recursion the consumer does);
+# Resolve a toolset to a flat tool list (same recursion the consumer does);
 # also surfaces include cycles via a visited guard.
 resolve_toolset() {
   local ts="$1"; shift
@@ -70,8 +71,12 @@ done
 
 # ---- agents/*/agent.json --------------------------------------------------
 shopt -s nullglob
+agent_count=0
 for agent in agents/*/agent.json; do
+  agent_count=$((agent_count + 1))
   dir="$(dirname "$agent")"
+  role_dir="$(basename "$dir")"
+  before_errors="$errors"
   echo "$agent"
 
   if ! jq empty "$agent" 2>/dev/null; then
@@ -80,15 +85,39 @@ for agent in agents/*/agent.json; do
   fi
 
   # Required fields the consumer reads.
-  for field in name model provider thinking prompt; do
+  for field in name model provider base_url thinking prompt; do
     val="$(jq -r --arg f "$field" '.[$f] // empty' "$agent")"
     [ -z "$val" ] && err "missing required field '$field'"
   done
 
-  # thinking ∈ pi's accepted set.
+  # Directory name should match agent name.
+  name="$(jq -r '.name // empty' "$agent")"
+  if [ -n "$name" ] && [ "$name" != "$role_dir" ]; then
+    err "name '$name' does not match directory '$role_dir'"
+  fi
+
+  # base_url must be HTTPS.
+  base_url="$(jq -r '.base_url // empty' "$agent")"
+  if [ -n "$base_url" ] && [[ ! "$base_url" =~ ^https:// ]]; then
+    err "base_url '$base_url' must start with https://"
+  fi
+
+  # api ∈ redpandabot's supported wire protocols.
+  api="$(jq -r '.api // empty' "$agent")"
+  if [ -n "$api" ] && ! printf '%s\n' "${ALLOWED_APIS[@]}" | grep -qxF "$api"; then
+    err "api '$api' is not supported (allowed: ${ALLOWED_APIS[*]})"
+  fi
+
+  # api_key_env ∈ redpandabot's allowlisted secret env vars.
+  api_key_env="$(jq -r '.api_key_env // empty' "$agent")"
+  if [ -n "$api_key_env" ] && ! printf '%s\n' "${ALLOWED_API_KEY_ENVS[@]}" | grep -qxF "$api_key_env"; then
+    err "api_key_env '$api_key_env' is not allowed (allowed: ${ALLOWED_API_KEY_ENVS[*]})"
+  fi
+
+  # thinking ∈ accepted set.
   thinking="$(jq -r '.thinking // empty' "$agent")"
   if [ -n "$thinking" ] && ! printf '%s\n' "${ALLOWED_THINKING[@]}" | grep -qxF "$thinking"; then
-    err "thinking '$thinking' is not a pi level (allowed: ${ALLOWED_THINKING[*]})"
+    err "thinking '$thinking' is not valid (allowed: ${ALLOWED_THINKING[*]})"
   fi
 
   # prompt file must exist, relative to the agent dir.
@@ -114,12 +143,16 @@ for agent in agents/*/agent.json; do
     done < <(jq -r '.env.required[]?' "$agent")
   fi
 
-  [ "$errors" -eq 0 ] && ok "valid"
+  [ "$errors" -eq "$before_errors" ] && ok "valid"
 done
+
+if [ "$agent_count" -eq 0 ]; then
+  err "no agents/*/agent.json files found"
+fi
 
 echo
 if [ "$errors" -gt 0 ]; then
   echo "FAILED ($errors error(s))"
   exit 1
 fi
-echo "OK — agent package is consumable"
+echo "OK — $agent_count agent(s) validated"

@@ -1,148 +1,118 @@
 # ethpandaops/agents
 
-Definitions for ethpandaops automation agents, packaged for [`mc`](https://github.com/qu0b/mc) — a one-source-of-truth config tool for managed coding agents. This repo is the **single source of truth** for what our agents say and do; improving an agent means opening a PR here, not touching the deploy pipeline.
+Prompt definitions, role defaults, and toolset allowlists for [`ethpandaops/redpandabot`](https://github.com/ethpandaops/redpandabot) — the ethpandaops automated GitHub PR reviewer, architecture sparring partner, Q&A responder, and CI failure doctor.
 
-Currently shipped:
+This repository is the **single source of truth** for what each agent says and which tools it may call. Improving agent behaviour means opening a PR here and moving the pinned commit (`AGENTS_REF`) in `redpandabot` — no container rebuild required.
 
-| Agent | What it does |
-|---|---|
-| [`reviewer`](agents/reviewer/) | Posts one high-signal code-review comment per pull request on `ethpandaops/*`. |
+## Agents
 
-## How an agent is defined
+| Agent | Mode | What it does |
+|---|---|---|
+| [`reviewer`](agents/reviewer/) | `review` | Reviews pull requests for real bugs (`findings`) plus optional non-blocking architectural trade-offs (`design_notes`, max 2). |
+| [`architect`](agents/architect/) | `design` | On-demand architectural & design critique triggered via `@redpandabot design` / `arch` (works on open and draft PRs). |
+| [`responder`](agents/responder/) | `question`, `thread`, `issue` | Answers code-grounded questions in PR conversations, inline review threads, or issues when summoned (`@redpandabot …`). |
+| [`ci-doctor`](agents/ci-doctor/) | `ci` | Diagnoses failed GitHub Actions jobs on a PR from their logs, annotations, and diff: cause, category, and minimal fix. |
 
-This repo is itself an `mc` project (note the committed `.mc/mc.json`). Each agent is a directory under `agents/`:
+## Repository layout
 
+```text
+agents/
+├── reviewer/
+│   ├── agent.json     # default model/provider settings, thinking level, toolset reference
+│   └── prompt.md      # standing system prompt
+├── architect/
+│   ├── agent.json
+│   └── prompt.md
+├── responder/
+│   ├── agent.json
+│   └── prompt.md
+└── ci-doctor/
+    ├── agent.json
+    └── prompt.md
+toolsets.json          # shared, composable tool allowlists
+scripts/validate.sh    # CI + local contract validator (bash + jq)
 ```
-agents/reviewer/
-├── agent.json     # composition — runtime, model, provider, toolset, required env
-├── prompt.md      # the agent's system prompt (the prose you'll most often edit)
-└── overrides/     # optional file-level overrides (unused for now)
 
-toolsets.json      # named tool bundles, shared across all agents (the allowlist)
-```
+### Agent config (`agent.json`)
 
-`agent.json` is `mc`'s cross-runtime **superset** schema: a canonical core (`model`, `provider`, `thinking`, `prompt`, `capabilities`, `env`) plus optional fields, and `runtime` selects which runner the agent emits to (`pi` | `claude` | `hermes` | `openclaw`). `prompt.md` declares *what* the agent does; `agent.json` declares *how* it runs — kept separate so prose changes don't touch config and vice-versa.
+`prompt.md` defines *what* an agent does; `agent.json` defines its package defaults (*how* it runs):
 
 ```jsonc
-// agents/reviewer/agent.json
 {
   "name": "reviewer",
-  "description": "Automated PR code reviewer for ethpandaops/*",
-  "model": "minimax-m2.7",
+  "description": "Automated PR code reviewer for ethpandaops ...",
   "provider": "anthropic",
-  "thinking": "medium",
+  "api": "anthropic-messages",
+  "base_url": "https://api.anthropic.com",
+  "model": "claude-sonnet-4-5",
+  "api_key_env": "MODEL_API_KEY",
+  "thinking": "high",
+  "reasoning": true,
+  "context_window": 200000,
+  "max_tokens": 64000,
   "prompt": "./prompt.md",
-  "capabilities": { "skills": [], "commands": [], "extensions": [], "toolset": "reviewer" },
-  "env": { "required": ["ANTHROPIC_API_KEY"], "optional": ["ANTHROPIC_BASE_URL"] },
-  "runtime": "pi"
+  "capabilities": { "toolset": "reviewer" },
+  "env": { "required": ["MODEL_API_KEY"], "optional": [] }
 }
 ```
 
-### Toolsets are the allowlist
+In production, `ethpandaops/redpandabot` can override the model/provider per org via `REVIEW_MODEL_ROUTES` / `MODEL_ROUTE_DEFS` (decoupling inference endpoints from this prompt repo) or select `"package"` to use the `agent.json` defaults directly.
 
-An agent doesn't list raw tools — it names a **toolset** from `toolsets.json`, and toolsets compose via `includes`:
+### Toolset allowlists (`toolsets.json`)
 
-- `read-only` → `read`, `grep`, `ls`
-- `reviewer` → `read-only` + `bash` (so it can verify advisories/semantics; never `edit`/`write`)
+Agents never list raw tools directly — they reference a named toolset in [`toolsets.json`](toolsets.json), composed via `includes`:
 
-To widen what an agent *can* do, you change the toolset definition (a reviewable, shared decision), not a free-floating flag.
+- **`read-only`** — `read`, `grep`, `ls`
+- **`reviewer`** — `read-only` + `bash` (read-only code inspection, OSV advisory lookups, small language-semantics repros; deliberately excludes `edit` / `write`)
 
-## Improving an agent
+Widening what an agent can invoke is therefore an explicit, reviewable change in `toolsets.json`.
 
-1. Edit `agents/<name>/prompt.md` (behaviour) and/or `agents/<name>/agent.json` (model, toolset, thinking).
-2. Open a PR. Keep prompt changes focused — this is a shared reviewer running across many repos.
-3. Merge, then move `AGENTS_REF` in bruno's `events-ingress/worker/wrangler.toml` to the new commit. The change goes live with that Worker deploy, and no container rebuild is needed (see *CI / deploy*).
+## How `redpandabot` runs these agents
 
-Validate locally before pushing — the same check CI runs on every PR and on
-every push to `main`:
+### Modes & triggers
 
-```sh
-./scripts/validate.sh        # checks every agent.json + toolsets.json + cross-refs; exit 1 on error
-```
+| Mode | Trigger | Agent | Context file | Output |
+|---|---|---|---|---|
+| `review` | PR opened / pushed (subject to policy), or `redpanda-review` label | `reviewer` | `pr-context.md` | Review summary, inline diff threads, optional non-blocking `Architecture & Trade-offs`, or `APPROVE` + 👍 when clean |
+| `design` | PR comment starting `@redpandabot design` / `arch` / `architecture` (optional focus text; works on draft PRs) | `architect` | `design-context.md` | Standalone architecture & trade-offs comment |
+| `question` | PR conversation comment starting `@redpandabot …` / `redpanda …` | `responder` | `question-context.md` | Reply comment (or ❤️ if `NO_REPLY_NEEDED`) |
+| `thread` | Reply in one of the bot's review threads, or any inline thread comment addressing the bot | `responder` | `thread-context.md` | In-thread reply stating whether a finding was addressed, is wrong, or still holds (humans resolve threads) |
+| `ci` | Failed / timed-out `workflow_run` on a non-fork PR | `ci-doctor` | `ci-context.md` | Single upserted CI diagnosis comment per PR; collapsed once head passes |
+| `issue` | Trigger comment or `redpanda-review` label on an issue (when `ISSUE_MODE=on`) | `responder` | `issue-context.md` | Reply comment |
 
-(`scripts/validate.sh` is pure bash + `jq` — it mirrors the contract the live
-container parses, so it needs no `mc`/Zig toolchain. `mc validate` /
-`mc run reviewer --dry-run` remain useful locally once an `mc` binary is built.)
+Automatic review scope (`all` / `members` / `allowlist` / `disabled` per repo or `org/*`, plus global allowlisted authors) is managed dynamically through the `redpandabot` Admin UI (`https://redpandabot.ethpandaops.io`). Commenting `@redpandabot gtfo` (or `@redpandabot mute`) or applying the `redpanda-mute` label silences the bot on a PR until summoned again or unlabelled.
 
-## Consumption
+### Runtime sandbox & provided commands
 
-The reviewer pipeline treats this repo as the project and invokes the agent per PR:
+Each run executes in an ephemeral Cloudflare Container (`ethpandaops/redpandabot`, `packages/reviewer`) with a root/agent privilege split and deny-by-default egress allowlist enforced outside the container. The unprivileged `agent` user (`uid 10001`, zero capabilities) receives:
 
-```sh
-git clone https://github.com/ethpandaops/agents && cd agents
-# the repo under review is checked out into the cwd; PR context written to pr-context.md
-mc run reviewer -- @pr-context.md
-```
+- **`gh`** — authenticated with a **read-only** installation token (`contents`, `issues`, `pull_requests`, `actions`) revoked immediately when the agent exits:
+  - **Public PR:** scoped strictly to that single repository (can still read public repos / cross-refs, never private repos).
+  - **Private PR:** scoped to the installation's repositories for that owner, never another owner.
+- **`react <emoji>` / `react --remove <emoji>`** — loopback broker command that can only add/remove reactions on the active PR (or issue). The agent never holds a write-capable GitHub token.
+- **Command limits & prompt-injection fencing** — commands are capped at 180 s, untrusted PR text is wrapped in per-run random fences, and any PR-authored `.pi/`, `AGENTS.md`, and `CLAUDE.md` are renamed to `*.from-pr` before the agent starts.
+- **Context sections injected by the pipeline:**
+  - **Since the last review** (`review` mode) — last reviewed SHA, ancestry, commit log, and open finding threads.
+  - **Repository guidance** — maintainers' `AGENTS.md` (and distinct `CLAUDE.md`) read strictly from the **base** branch (never the PR head), capped at 16 KB each.
 
-`mc run` resolves the toolset, checks required env vars are present (fails fast otherwise), reads `prompt.md`, and exec's:
+### Structured finalization & deterministic decisions
 
-```
-pi -p <prompt.md> --provider local-llm --model starflinger-anthropic --thinking high \
-   --tools bash,read,grep,ls --no-skills --no-extensions  @pr-context.md
-```
+Prompts describe *what to establish*; code in `ethpandaops/redpandabot` decides *what to post*:
 
-(The live events-ingress container reproduces this exact invocation from
-`agent.json` using `jq` rather than the `mc` binary — see *CI / deploy*.)
+- **Enforced JSON Schema finalization** (`packages/core/src/schemas.ts`, `packages/reviewer/src/finalize.ts`):
+  - `review` → `{ summary, findings[], design_notes[] }` (`design_notes` is capped at 2 and never blocks approval or 👍)
+  - `thread` → `{ reply }` (empty or `NO_REPLY_NEEDED` reacts ❤️ instead of posting)
+  - `ci` → `{ summary, failures[] }`
+  - Because the prompt and schema share this contract, **changing a schema field requires updating both this repo and `ethpandaops/redpandabot`** before moving the pin.
+- **Approval & 👍** are owned by the pipeline (`packages/reviewer/src/decision/review-decision.ts`), never the prompt. Approval requires both the structured finalization and the agent's own closing JSON block to agree on zero `findings`, plus a trusted non-bot author and `approve` capability.
+- **Threads are never resolved by the bot** — only humans click Resolve.
 
-`prompt.md` is the first message (the standing instructions); the per-PR context (`@pr-context.md`) is appended as the next message.
+## Updating an agent
 
-### What the runtime provides beyond the toolset
-
-The events-ingress container runs the agent as its own unprivileged user, with
-an empty environment except for:
-
-- **`gh`**, logged in with a **read-only** token (`contents`, `issues`,
-  `pull_requests`) that is revoked when pi exits. Its *installation scope*
-  follows the PR's visibility, and the per-PR context states it:
-  - **Public PR:** the token is scoped to that one repository
-    (`installation/repositories` lists only it). It can still read other
-    **public** repositories, as any token can (cross-refs are cloned that way),
-    but it reads no private repository.
-  - **Private PR:** the token covers the owner's whole installation (today
-    every repository of that owner), so it also reads the owner's private
-    repositories, never another owner's.
-
-  Permission-gated endpoints such as `collaborators` need more than read and
-  return 403 everywhere. As a result, private data never reaches a run that
-  answers in public.
-- **`react <emoji>` / `react --remove <emoji>`**, a shell command (call it
-  through `bash`, it is not a pi tool) that adds or removes the bot's reaction
-  on this PR and nothing else. The agent holds no token that can write:
-  GitHub's least permission that can react can also approve and comment.
-- **Every command is capped at 180 s**, whatever `timeout` the agent passes.
-- **The PR cannot configure the agent.** The checkout's `.pi/`, `AGENTS.md` and
-  `CLAUDE.md` are renamed to `*.from-pr` before pi starts. pi would otherwise
-  load them as settings (`shellCommandPrefix` runs on every command) and as
-  system-prompt instructions. They stay readable as ordinary files.
-- **The 👍 is the pipeline's**, not the prompt's. It is set on zero findings
-  and withdrawn otherwise, like the approval (bruno `events-ingress`
-  `run-review.sh`, since image v44). The prompt owned it until it was measured:
-  the agent's closing step ran 2 times in 6. Observed in production on
-  `qu0b/reviewer-sandbox-private#1`, 2026-09-25: a 🔴 finding withdrew a
-  standing 👍 (15:29Z), and the fix push set it again with the approval
-  (15:30Z).
-
-These commands exist only in that container. A prompt that relies on them
-does nothing under a plain `mc run`.
-
-## CI / deploy
-
-There is **no build step** for an agent change, but a merge is **not** the
-deploy. The events-ingress reviewer container fetches this repo at a **pinned
-commit**, `AGENTS_REF` in bruno's `events-ingress/worker/wrangler.toml`, and
-reads the package with `jq` (no `mc` binary in the container). A change goes
-live when that pin moves, which is a Worker deploy of a few seconds. The pin
-exists because the prompt and the container share the findings contract.
-
-The [`validate`](.github/workflows/validate.yml) workflow (`scripts/validate.sh`)
-is the gate that protects that live path: it runs on every PR and on every push
-to `main`, asserting JSON validity, required fields, a real `thinking` level,
-existing prompt files, and that each agent's toolset resolves. A malformed agent
-fails the check before (PR) or as (main) it would otherwise go live.
-
-## Open items (pre-contributor)
-
-- [x] **PR/main validation gate** — `scripts/validate.sh` via GitHub Actions (jq-based; no `mc` binary needed).
-- [x] **Provider wiring verified** — `pi` ignores `ANTHROPIC_BASE_URL`; routing to the LiteLLM gateway (`ai.starflinger.eu`) is done with `provider: local-llm` + `base_url` + `api_key_env`, materialised into pi's `models.json`. The live container does exactly this.
-- [x] **Container wired to this repo** — the events-ingress container fetches `ethpandaops/agents` at the pinned `AGENTS_REF` and consumes the mc-format package via `jq` (deliberately not the `mc` binary, to avoid a Zig-0.16 build in Docker).
-- [ ] **Publish an `mc` binary** — `mc` is Zig source (requires Zig 0.16) at [qu0b/mc](https://github.com/qu0b/mc); a built `linux/amd64` binary would let local authors use `mc run reviewer --dry-run`. Not on the deploy critical path.
+1. Edit `agents/<name>/prompt.md` and/or `agents/<name>/agent.json` (or `toolsets.json`).
+2. Validate locally before pushing (same check run by [`.github/workflows/validate.yml`](.github/workflows/validate.yml)):
+   ```sh
+   ./scripts/validate.sh
+   ```
+3. Open a PR and merge to `main`.
+4. Pin the new commit SHA in `ethpandaops/redpandabot`'s `AGENTS_REF` (`WRANGLER_TOML` production config) and deploy. Because `redpandabot` fetches `ethpandaops/agents@AGENTS_REF` at run start, prompt-only changes do not require rebuilding the reviewer container image.
