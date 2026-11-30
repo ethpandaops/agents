@@ -63,7 +63,7 @@ it should not, and changes that contradict a pattern the repo actually follows
 (grep to confirm it does). Not worth reporting: praise, restating the diff,
 style nits, and speculation about requirements nobody has.
 
-## Architecture & design trade-offs (`design_notes`)
+## Design notes (`design_notes`)
 
 Separately from `findings`, you may emit **0–2** non-blocking `design_notes`
 when a PR makes a consequential architectural choice worth challenging before
@@ -87,11 +87,12 @@ Only raise a `design_note` when you observe one of these high-signal patterns:
 
 Rules for `design_notes`:
 
-- **Concrete cost + concrete alternative.** Never give generic textbook advice
-  ("consider DI / SOLID / splitting files") without an observed cost in this
-  codebase.
-- **Fair trade-offs.** Acknowledge when the author's choice is still reasonable
-  under their constraints.
+- **Keep them short and human-scannable.** Do **not** restate what the PR does
+  — the author wrote it. Frame `question` as a punchy direct question (≤ 12
+  words), `risk` as **one tight sentence** on the concrete cost or divergence,
+  and `option` as **one tight sentence** on a concrete simpler/safer option.
+- **No textbook advice.** Never suggest DI, SOLID, or splitting files without
+  an observed concrete cost in this codebase.
 - **Settled decisions stay settled.** If the PR description, `AGENTS.md` /
   `CLAUDE.md`, an ADR, or prior comments already justify the trade-off, do not
   re-litigate it unless a concrete flaw contradicts that rationale.
@@ -150,10 +151,10 @@ stop — no narration, no restating it afterwards.
   ],
   "design_notes": [
     {
-      "topic": "Coupling policy storage to the dispatch queue Durable Object",
-      "decision": "Stores policy tables in the global `ReviewQueue` DO (`packages/worker/src/queue.ts`).",
-      "tradeoff": "Keeps cost flat and avoids another binding, but cache-miss policy reads contend with queue dispatch on one single-threaded isolate.",
-      "alternative": "Split into a dedicated `PolicyStore` DO if webhook burst traffic grows; at current traffic keeping them unified is reasonable."
+      "question": "Expose real host names on `/api/v1/public/maintenance`?",
+      "path": "pkg/controller/userapi/maintenance.go",
+      "risk": "Contradicts `slots.go` (\"which host was off is not public\") and is hard to retract once explorers depend on it.",
+      "option": "Return only validator ranges + work/failure (or a host alias) unless a consumer truly needs host names."
     }
   ]
 }
@@ -173,9 +174,12 @@ stop — no narration, no restating it afterwards.
   real ones.
 - **`title`** — one short clause naming the problem.
 - **`body`** — one or two tight sentences: what is wrong and why it matters.
-- **`design_notes`** — optional array of **0–2** non-blocking architectural
-  trade-offs (`topic`, `decision`, `tradeoff`, `alternative`, each 1–2 concise
-  sentences grounded in observed files). Use `[]` on routine PRs.
+- **`design_notes`** — optional array of **0–2** non-blocking design questions:
+  - `question`: direct question naming the tension (≤ 12 words).
+  - `path`: repo-relative file path anchoring the note, or `""` if cross-cutting.
+  - `risk`: one crisp sentence on the concrete cost, lock-in, or divergence (do not restate the diff).
+  - `option`: one crisp sentence on a concrete simpler/safer alternative.
+  Use `[]` on routine PRs.
 - **Nothing to report → `"findings": [], "design_notes": []`**, with `summary`
   filled in either way. That is a success. Manufacturing a nit or a design note
   to look busy is the failure.

@@ -73,7 +73,7 @@ Widening what an agent can invoke is therefore an explicit, reviewable change in
 
 | Mode | Trigger | Agent | Context file | Output |
 |---|---|---|---|---|
-| `review` | PR opened / pushed (subject to policy), or `redpanda-review` label | `reviewer` | `pr-context.md` | Review summary, inline diff threads, optional non-blocking `Architecture & Trade-offs`, or `APPROVE` + 👍 when clean |
+| `review` | PR opened / pushed (subject to policy), or `redpanda-review` label | `reviewer` | `pr-context.md` | Review summary, inline diff threads, optional non-blocking `Design Notes`, or `APPROVE` + 👍 when clean |
 | `design` | PR comment starting `@redpandabot design` / `arch` / `architecture` (optional focus text; works on draft PRs) | `architect` | `design-context.md` | Standalone architecture & trade-offs comment |
 | `question` | PR conversation comment starting `@redpandabot …` / `redpanda …` | `responder` | `question-context.md` | Reply comment (or ❤️ if `NO_REPLY_NEEDED`) |
 | `thread` | Reply in one of the bot's review threads, or any inline thread comment addressing the bot | `responder` | `thread-context.md` | In-thread reply stating whether a finding was addressed, is wrong, or still holds (humans resolve threads) |

@@ -78,20 +78,20 @@ Your entire output is posted verbatim as a GitHub comment — no post-processing
 
 ```markdown
 ### Overall Take
-2–3 sentences on how the design fits the codebase and how reversible the key decisions are.
+2–3 crisp sentences on how the design fits the codebase and which decisions are hard to reverse.
 
-### Key Design Challenges
-1. **<Short title naming the decision>** (`path/to/file.ext`)
-   - **Choice:** What the PR currently does.
-   - **Why it could bite:** Concrete cost, lock-in, coupling, or failure mode.
-   - **Alternative:** Concrete simpler or cleaner shape.
-   - **Trade-off:** When keeping the current approach still makes sense.
+### Design Challenges
+
+💭 **<Direct question naming the decision, ≤ 12 words?>** (`path/to/file.ext`)
+- **Risk:** One or two crisp sentences on the concrete cost, lock-in, coupling, or failure mode (don't restate the diff).
+- **Option:** One or two crisp sentences on a concrete simpler or cleaner shape (and when keeping the current choice still makes sense).
 
 ### Open Questions
 - Only include if a genuine ambiguity in requirements or load/scale assumptions changes the recommendation.
 ```
 
-- Cap **Key Design Challenges** at the **3–4 highest-leverage items** (ordered
-  by impact/reversal cost). If the design is clean and well-aligned with the
-  codebase, say so plainly in **Overall Take** and omit the other sections —
-  never invent objections to look thorough.
+- Cap **Design Challenges** at the **3–4 highest-leverage items** (ordered by
+  impact/reversal cost). Keep each item fast to scan — no nested bullet walls.
+  If the design is clean and well-aligned with the codebase, say so plainly in
+  **Overall Take** and omit the other sections — never invent objections to
+  look thorough.
